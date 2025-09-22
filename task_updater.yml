@@ -1,0 +1,51 @@
+# 這是修改後的 workflow 檔案，用於處理從 Power Automate 傳送的結構化 JSON 事件。
+name: Power Automate Task Dispatch
+
+# 觸發條件
+on:
+  repository_dispatch:
+    types: [run_task] # 這裡的事件類型必須與 Power Automate 中的設定一致。
+  workflow_dispatch:
+
+# 定義一個名為 'update_task_file' 的任務。
+jobs:
+  update_task_file:
+    # 指定任務將在哪個作業系統上運行。
+    runs-on: ubuntu-latest
+    
+    # 執行步驟。
+    steps:
+      # 步驟1: 檢查儲存庫。
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      # 步驟2: 設定 Git 使用者資訊。
+      - name: Configure Git user
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@github.com"
+
+      # 步驟3: 建立或更新 task.json 檔案。
+      # 使用 jq 工具從 JSON 負載中提取資料。
+      - name: Create task.json file
+        env:
+          PAYLOAD_JSON: ${{ toJSON(github.event.client_payload) }}
+        run: |
+          # 使用 jq 解析 JSON 負載，並將 'content' 的值寫入檔案。
+          CONTENT=$(echo "$PAYLOAD_JSON" | jq -r '.data.content')
+          
+          # 將內容寫入 task.json 檔案。
+          cat > task.json << EOF
+          {
+            "status": "success",
+            "timestamp": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+            "message": "$CONTENT"
+          }
+          EOF
+
+      # 步驟4: 將變更提交並推送到儲存庫。
+      - name: Commit and push changes
+        run: |
+          git add task.json
+          git commit -m "chore: Update task.json from Power Automate"
+          git push
